@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="toolbar">
+  <form method="get" action="{{ url_for('index') }}">
+    <label>Mois <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"></label>
+  </form>
+  <a class="btn btn-secondary" href="{{ url_for('report', month=month) }}">Exporter en CSV</a>
+</section>
+
+<section class="cards">
+  <div class="card">
+    <div class="card-label">Dépensé</div>
+    <div class="card-value">{{ "%.2f"|format(stats.total) }} €</div>
+    <div class="card-sub">{{ stats.count }} dépense(s)</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Budget</div>
+    <div class="card-value">{% if stats.budget %}{{ "%.2f"|format(stats.budget) }} €{% else %}—{% endif %}</div>
+    <form method="post" action="{{ url_for('set_budget') }}" class="inline-form">
+      <input type="hidden" name="month" value="{{ month }}">
+      <input type="number" name="amount" step="0.01" min="0.01" placeholder="Définir" required>
+      <button class="btn btn-small">OK</button>
+    </form>
+  </div>
+  <div class="card {% if stats.over_budget %}card-alert{% endif %}">
+    <div class="card-label">Reste</div>
+    <div class="card-value">{% if stats.remaining is not none %}{{ "%.2f"|format(stats.remaining) }} €{% else %}—{% endif %}</div>
+    {% if stats.used_pct is not none %}
+      <div class="progress"><div class="progress-bar" style="width: {{ [stats.used_pct, 100]|min }}%"></div></div>
+      <div class="card-sub">{{ stats.used_pct }} % du budget utilisé</div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="grid">
+  <div class="panel">
+    <h2>Par catégorie</h2>
+    {% if stats.by_category %}
+      <canvas id="categoryChart" height="220"></canvas>
+    {% else %}
+      <p class="empty">Aucune dépense ce mois-ci.</p>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <h2>Évolution cumulée</h2>
+    {% if stats.cumulative_by_day %}
+      <canvas id="dailyChart" height="220"></canvas>
+    {% else %}
+      <p class="empty">Aucune donnée.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="grid">
+  <div class="panel">
+    <h2>Ajouter une dépense</h2>
+    <form method="post" action="{{ url_for('add_expense') }}" class="form">
+      <input type="hidden" name="month" value="{{ month }}">
+      <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+      <label>Montant (€) <input type="number" name="amount" step="0.01" min="0.01" required></label>
+      <label>Catégorie
+        <select name="category">
+          {% for c in categories %}<option>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Description <input type="text" name="description" maxlength="200"></label>
+      <button class="btn">Ajouter</button>
+    </form>
+  </div>
+  <div class="panel">
+    <h2>Dépenses du mois</h2>
+    {% if expenses %}
+    <table>
+      <thead><tr><th>Date</th><th>Catégorie</th><th>Description</th><th class="num">Montant</th><th></th></tr></thead>
+      <tbody>
+        {% for e in expenses %}
+        <tr>
+          <td>{{ e.date }}</td>
+          <td><span class="tag">{{ e.category }}</span></td>
+          <td>{{ e.description }}</td>
+          <td class="num">{{ "%.2f"|format(e.amount) }} €</td>
+          <td>
+            <form method="post" action="{{ url_for('delete_expense', month=e.month, expense_id=e.id) }}">
+              <button class="btn-link" title="Supprimer">✕</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="empty">Aucune dépense enregistrée.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  const byCategory = {{ stats.by_category|tojson }};
+  const cumulative = {{ stats.cumulative_by_day|tojson }};
+  const palette = ["#2563eb", "#16a34a", "#f59e0b", "#db2777", "#7c3aed", "#0891b2", "#64748b"];
+
+  if (document.getElementById("categoryChart")) {
+    new Chart(document.getElementById("categoryChart"), {
+      type: "doughnut",
+      data: {
+        labels: Object.keys(byCategory),
+        datasets: [{ data: Object.values(byCategory), backgroundColor: palette }]
+      },
+      options: { plugins: { legend: { position: "right" } } }
+    });
+  }
+  if (document.getElementById("dailyChart")) {
+    const datasets = [{ label: "Dépensé (€)", data: Object.values(cumulative),
+                        borderColor: "#2563eb", tension: 0.2, fill: false }];
+    {% if stats.budget %}
+    datasets.push({ label: "Budget", data: Object.keys(cumulative).map(() => {{ stats.budget }}),
+                    borderColor: "#dc2626", borderDash: [6, 4], pointRadius: 0 });
+    {% endif %}
+    new Chart(document.getElementById("dailyChart"), {
+      type: "line",
+      data: { labels: Object.keys(cumulative), datasets },
+      options: { scales: { y: { beginAtZero: true } } }
+    });
+  }
+</script>
+{% endblock %}
