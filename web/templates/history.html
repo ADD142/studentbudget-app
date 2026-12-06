@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Historique · StudentBudget Cloud{% endblock %}
+{% block content %}
+<div class="panel">
+  <h2>Historique mensuel</h2>
+  {% if rows %}
+  <table>
+    <thead><tr><th>Mois</th><th class="num">Dépensé</th><th class="num">Budget</th><th class="num">Écart</th><th></th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('index', month=r.month) }}">{{ r.month }}</a></td>
+        <td class="num">{{ "%.2f"|format(r.total) }} €</td>
+        <td class="num">{% if r.budget %}{{ "%.2f"|format(r.budget) }} €{% else %}—{% endif %}</td>
+        <td class="num {% if r.budget and r.total > r.budget %}neg{% endif %}">
+          {% if r.budget %}{{ "%.2f"|format(r.budget - r.total) }} €{% else %}—{% endif %}
+        </td>
+        <td><a href="{{ url_for('report', month=r.month) }}">CSV</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="empty">Aucun historique pour l'instant.</p>
+  {% endif %}
+</div>
+{% endblock %}
