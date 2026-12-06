@@ -13,14 +13,19 @@ from storage import CATEGORIES, repository_from_env, seed_demo, validate_expense
 
 
 def _setup_monitoring() -> None:
-    """Active Application Insights si la chaîne de connexion est fournie."""
+    """Active Application Insights."""
     if not os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
         return
-    try:
-        from azure.monitor.opentelemetry import configure_azure_monitor
-        configure_azure_monitor()
-    except ImportError:
-        pass
+
+    from azure.monitor.opentelemetry import configure_azure_monitor
+
+    configure_azure_monitor(
+        instrumentation_options={
+            "flask": {"enabled": False}
+        }
+    )
+
+    print("Application Insights configured", flush=True)
 
 
 def _valid_month(value: str | None) -> str:
@@ -34,6 +39,11 @@ def create_app(repo=None) -> Flask:
     _setup_monitoring()
 
     app = Flask(__name__)
+    if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
+        from opentelemetry.instrumentation.flask import FlaskInstrumentor
+
+        FlaskInstrumentor().instrument_app(app)
+        print("Flask instrumentation enabled", flush=True)
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or os.urandom(24)
     app.repo = repo if repo is not None else repository_from_env()
 
